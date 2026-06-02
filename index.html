@@ -62,7 +62,7 @@
     <input type="text" id="loginUsername" placeholder="Nom d'utilisateur">
     <input type="password" id="loginPassword" placeholder="Mot de passe">
     <button id="loginBtn">Se connecter</button>
-    <p style="font-size:12px; margin-top:15px;"> <strong>tous droits reservés</strong></p>
+    <p style="font-size:12px; margin-top:15px;"> <strong>Tous droits reservés</strong></p>
 </div>
 
 <div class="container" id="appContainer">
@@ -99,7 +99,7 @@
     function login(username, password) {
         const user = users.find(u => u.username === username && verifyPassword(password, u.password));
         if (user) {
-            currentUser = { ...user, password: undefined }; // ne pas garder le hash en session
+            currentUser = { ...user, password: undefined };
             sessionStorage.setItem('currentUser', JSON.stringify({ username: user.username, role: user.role }));
             return true;
         }
@@ -123,7 +123,6 @@
         return false;
     }
     
-    // Restaurer session
     const storedUser = sessionStorage.getItem('currentUser');
     if (storedUser) {
         currentUser = JSON.parse(storedUser);
@@ -131,7 +130,7 @@
         document.getElementById('appContainer').style.display = 'block';
     }
     
-    // ==================== INDEXEDDB STORAGE (données métier) ====================
+    // ==================== INDEXEDDB STORAGE ====================
     const DB_NAME = "SGAB";
     const DB_VERSION = 1;
     let db = null;
@@ -238,7 +237,7 @@
         return "Espoir";
     }
     
-    // ----------------------------- INTERFACE ONGLETS (avec permissions) -----------------------------
+    // ----------------------------- INTERFACE ONGLETS -----------------------------
     const allModules = ["accueil", "joueurs", "membres", "versements", "tresorerie", "recap", "activites", "competitions", "cartes_membres", "saisons", "utilisateurs"];
     const moduleNames = {
         accueil: "🏠 Accueil", joueurs: "👥 Joueurs", membres: "👔 Membres", versements: "💰 Versements",
@@ -481,7 +480,7 @@
     window.deleteMembre = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; membres = membres.filter(m=>m.id!==id); versements = versements.filter(v=>!(v.type==='membre' && v.payeurId===id)); await saveAllData(); renderMembresTable(); updateMembreSelectForCard(); };
     window.editMembre = (id) => alert("Édition simplifiée");
     
-    // ----------------------------- VERSEMENTS (simplifié) -----------------------------
+    // ----------------------------- VERSEMENTS -----------------------------
     function rubriquesPourType(type) {
         if (type === 'joueur') return ['inscription', 'frais de formation', 'achat de survêtement', 'achat de polo/t-shirt', 'quête', 'assurance', 'frais de licence'];
         return ['inscription', 'cotisation', 'don/leg', 'achat survêtement', 'achat maillot/polo', 'quête', 'assurance'];
@@ -581,7 +580,7 @@
             <h3>📤 Dépenses</h3>
             <div class="form-grid"><div class="form-group"><label>Date</label><input type="date" id="dateDepense"></div><div class="form-group"><label>Intitulé</label><input id="intituleDepense"></div><div class="form-group"><label>Montant</label><input type="number" id="montantDepense" min="0"></div><div class="form-group"><label>Rubrique</label><select id="rubriqueDepense"><option>inscription</option><option>frais de formation</option><option>achat de survêtement</option><option>achat de polo/t-shirt</option><option>quête</option><option>assurance</option><option>frais de licence</option><option>cotisation</option><option>don/leg</option></select></div><div class="form-group"><label>Motif</label><input id="motifDepense"></div><div class="form-group"><label>Ordonnateur</label><input id="ordDepense"></div><div class="form-group"><button id="btnAjouterDepense" ${canEdit ? '' : 'disabled'}>➖ Ajouter dépense</button></div></div>
             <div style="display:flex; gap:20px; flex-wrap:wrap;">
-                <div style="flex:1"><h3>Entrées</h3><button id="btnExportEntreesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableEntrees"><thead><tr><th>Date</th><th>Intitulé</th><th>Montant</th><th>Ordonnateur</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+                <div style="flex:1"><h3>Entrées</h3><button id="btnExportEntreesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableEntrees"><thead><tr><th>Date</th><th>Intitulé</th><th>Montant</th><th>Ordonnateur</th><th>Action</th></tr></thead><tbody></tbody><tr></div>
                 <div style="flex:1"><h3>Dépenses</h3><button id="btnExportDepensesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableDepenses"><thead><tr><th>Date</th><th>Intitulé</th><th>Rubrique</th><th>Montant</th><th>Action</th></tr></thead><tbody></tbody></table></div>
             </div>
         `;
@@ -874,7 +873,7 @@
                     <input id="newRoleComp_${comp.id}" placeholder="Rôle">
                     <button onclick="ajouterNouveauParticipantCompetition('${comp.id}')" ${hasPermission('edit') && !isSeasonClosed() ? '' : 'disabled'}>Ajouter nouveau</button>
                 </div>
-                <table style="margin-top:15px; width:100%"><thead><tr><th>Participant</th><th>Type</th><th>Rôle</th><th>Action</th></tr></thead><tbody id="compTbody_${comp.id}"></tbody></table>
+                <table style="margin-top:15px; width:100%"><thead><tr><th>Participant</th><th>Type</th><th>Rôle</th><th>Action</th></tr></thead><tbody id="compTbody_${comp.id}"></tbody></tr>
             `;
             container.appendChild(card);
             const datalist = document.getElementById(`listeExistComp_${comp.id}`);
@@ -1086,25 +1085,38 @@
         });
     }
     
-    // ----------------------------- SAISONS -----------------------------
+    // ----------------------------- SAISONS (CORRECTION DU BUG) -----------------------------
     async function buildSaisons() {
         const canEdit = hasPermission('edit');
         const div = document.getElementById('tab-saisons');
         div.innerHTML = `
             <h2>📅 Gestion des saisons</h2>
-            <div class="form-grid"><div class="form-group"><label>Nouvelle saison</label><input id="newSeasonName"></div><div class="form-group"><button id="btnCreateSeason" ${canEdit ? '' : 'disabled'}>Créer saison</button></div></div>
-            <h3>Saisons existantes</h3><table id="seasonsTable"><thead><tr><th>Saison</th><th>Active</th><th>Actions</th></tr></thead><tbody></tbody></table>
+            <div class="form-grid">
+                <div class="form-group"><label>Nouvelle saison</label><input id="newSeasonName"></div>
+                <div class="form-group"><button id="btnCreateSeason" ${canEdit ? '' : 'disabled'}>Créer saison</button></div>
+            </div>
+            <h3>Saisons existantes</h3>
+            <table id="seasonsTable"><thead><tr><th>Saison</th><th>Active</th><th>Actions</th></tr></thead><tbody></tbody></table>
             <button id="btnCloseSeason" class="btn-danger" ${canEdit ? '' : 'disabled'}>Clôturer la saison courante</button>
         `;
+        
         if (canEdit) {
             document.getElementById('btnCreateSeason').addEventListener('click', async () => {
-                let newName = document.getElementById('newSeasonName').value.trim();
-                if (!newName || seasons.includes(newName)) return alert("Nom invalide ou existe");
-                seasons.push(newName);
-                await saveAllData();
-                renderSeasonsTable();
-                document.getElementById('newSeasonName').value = '';
+                try {
+                    const newName = document.getElementById('newSeasonName').value.trim();
+                    if (!newName) return alert("Veuillez entrer un nom de saison");
+                    if (seasons.includes(newName)) return alert("Cette saison existe déjà");
+                    seasons.push(newName);
+                    await saveAllData();   // sauvegarde la liste des saisons
+                    renderSeasonsTable();  // met à jour l'affichage
+                    document.getElementById('newSeasonName').value = '';
+                    alert(`Saison "${newName}" créée avec succès. Pour l'utiliser, cliquez sur "Activer".`);
+                } catch (err) {
+                    console.error(err);
+                    alert("Erreur lors de la création de la saison : " + err.message);
+                }
             });
+            
             document.getElementById('btnCloseSeason').addEventListener('click', async () => {
                 if (confirm(`Clôturer la saison "${currentSeason}" ? Plus aucune modification ne sera possible.`)) {
                     if (!closedSeasons.includes(currentSeason)) closedSeasons.push(currentSeason);
@@ -1116,24 +1128,31 @@
         }
         renderSeasonsTable();
     }
+    
     function renderSeasonsTable() {
         const tbody = document.querySelector('#seasonsTable tbody');
         if (!tbody) return;
         tbody.innerHTML = '';
         seasons.forEach(season => {
-            let row = tbody.insertRow();
+            const row = tbody.insertRow();
             row.insertCell(0).innerText = season;
-            let isActive = (season === currentSeason);
+            const isActive = (season === currentSeason);
             row.insertCell(1).innerHTML = isActive ? '✅ Active' : '';
-            let btn = document.createElement('button');
+            const btn = document.createElement('button');
             btn.textContent = 'Activer';
-            btn.onclick = async () => { if(confirm(`Basculer vers ${season} ?`)) { currentSeason = season; await saveAllData(); localStorage.setItem('currentSeason', currentSeason); location.reload(); } };
-            let cell = row.insertCell(2);
+            btn.onclick = async () => {
+                if (confirm(`Basculer vers la saison "${season}" ? Attention, les données non sauvegardées seront perdues.`)) {
+                    currentSeason = season;
+                    await saveAllData();
+                    location.reload();
+                }
+            };
+            const cell = row.insertCell(2);
             cell.appendChild(btn);
         });
     }
     
-    // ----------------------------- MODULE UTILISATEURS (admin seulement) -----------------------------
+    // ----------------------------- MODULE UTILISATEURS -----------------------------
     async function buildUtilisateurs() {
         const div = document.getElementById('tab-utilisateurs');
         div.innerHTML = `
