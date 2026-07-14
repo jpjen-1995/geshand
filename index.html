@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>Système d'Information de Gestion des Clubs et Academies de Handball | By Eniktech</title>
+    <title>SIGCAH - Système d'Information de Gestion des Clubs et Académies de Handball | By Eniktech</title>
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
@@ -30,6 +30,7 @@
         .btn-danger { background: #bc4742; }
         .btn-impression { background: #0a2f44; margin: 8px 8px 0 0; }
         .btn-export { background: #28a745; }
+        .btn-edit { background: #f9c74f; color: #0a2f44; }
         table { width: 100%; border-collapse: collapse; background: white; border-radius: 20px; overflow: auto; display: block; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
         th, td { padding: 12px 8px; border-bottom: 1px solid #e2e8c3; text-align: left; font-size: 0.85rem; vertical-align: middle; }
         th { background: #e9f3e6; color: #0a2f44; }
@@ -53,21 +54,25 @@
         .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 2000; }
         .modal > div { background: white; padding: 30px; border-radius: 28px; width: 300px; text-align: center; }
         .modal input { width: 100%; margin: 10px 0; }
+        .search-input { position: relative; }
+        .search-results { position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ccc; border-radius: 20px; max-height: 200px; overflow-y: auto; z-index: 10; display: none; }
+        .search-results div { padding: 8px 12px; cursor: pointer; }
+        .search-results div:hover { background: #f0f0f0; }
     </style>
 </head>
 <body>
 <div class="login-container" id="loginBox">
-    <h2>🏆 Système d'Information de Gestion des clubs et Academies de Handball</h2>
+    <h2>🏆 SIGCAH</h2>
     <p>By Eniktech</p>
     <input type="text" id="loginUsername" placeholder="Nom d'utilisateur">
     <input type="password" id="loginPassword" placeholder="Mot de passe">
     <button id="loginBtn">Se connecter</button>
-    <p style="font-size:12px; margin-top:15px;"> <strong>Tous droits reservés</strong></p>
+    <p style="font-size:12px; margin-top:15px;">Admin: <strong>admin / admin123</strong></p>
 </div>
 
 <div class="container" id="appContainer">
     <div class="top-bar">
-        <span>Système d'Information de Gestion des Clubs et Academies de Handball - By Eniktech | Saison : <span id="seasonDisplay"></span> | Utilisateur : <span id="currentUserSpan"></span> (<span id="currentRoleSpan"></span>)</span>
+        <span>SIGCAH - By Eniktech | Saison : <span id="seasonDisplay"></span> | Utilisateur : <span id="currentUserSpan"></span> (<span id="currentRoleSpan"></span>)</span>
         <div style="display: flex; flex-wrap: wrap; gap: 5px;">
             <button id="btnChangePassword">🔑 Changer mot de passe</button>
             <button id="btnExportData">📤 Exporter données métier</button>
@@ -84,18 +89,19 @@
 </div>
 
 <script>
-    // ==================== GESTION DES UTILISATEURS (avec rôles) ====================
+    // ==================== GESTION DES UTILISATEURS ====================
     let users = JSON.parse(localStorage.getItem('users'));
     if (!users || users.length === 0) {
         users = [{ username: "admin", password: btoa("admin123"), role: "admin" }];
         localStorage.setItem('users', JSON.stringify(users));
     }
     let currentUser = null;
-    
+    let editionId = null;
+
     function hashPassword(pwd) { return btoa(pwd); }
     function verifyPassword(plain, hash) { return btoa(plain) === hash; }
     function saveUsers() { localStorage.setItem('users', JSON.stringify(users)); }
-    
+
     function login(username, password) {
         const user = users.find(u => u.username === username && verifyPassword(password, u.password));
         if (user) {
@@ -106,7 +112,7 @@
         return false;
     }
     function logout() { sessionStorage.removeItem('currentUser'); currentUser = null; location.reload(); }
-    
+
     function changePassword(username, oldPassword, newPassword) {
         const user = users.find(u => u.username === username);
         if (!user || !verifyPassword(oldPassword, user.password)) return false;
@@ -114,7 +120,7 @@
         saveUsers();
         return true;
     }
-    
+
     function hasPermission(action) {
         if (!currentUser) return false;
         if (currentUser.role === 'admin') return true;
@@ -122,19 +128,19 @@
         if (currentUser.role === 'lecteur' && action === 'view') return true;
         return false;
     }
-    
+
     const storedUser = sessionStorage.getItem('currentUser');
     if (storedUser) {
         currentUser = JSON.parse(storedUser);
         document.getElementById('loginBox').style.display = 'none';
         document.getElementById('appContainer').style.display = 'block';
     }
-    
-    // ==================== INDEXEDDB STORAGE ====================
+
+    // ==================== INDEXEDDB ====================
     const DB_NAME = "SGAB";
     const DB_VERSION = 1;
     let db = null;
-    
+
     function openDB() {
         return new Promise((resolve, reject) => {
             if (db) return resolve(db);
@@ -149,7 +155,7 @@
             };
         });
     }
-    
+
     async function saveDataIndexed(key, value) {
         const database = await openDB();
         return new Promise((resolve, reject) => {
@@ -160,7 +166,7 @@
             req.onerror = (e) => reject(e);
         });
     }
-    
+
     async function loadDataIndexed(key, defaultValue) {
         const database = await openDB();
         return new Promise((resolve, reject) => {
@@ -171,7 +177,7 @@
             req.onerror = (e) => reject(e);
         });
     }
-    
+
     function loadSettings(key, defaultValue) {
         const val = localStorage.getItem(key);
         return val ? JSON.parse(val) : defaultValue;
@@ -179,11 +185,11 @@
     function saveSettings(key, value) {
         localStorage.setItem(key, JSON.stringify(value));
     }
-    
+
     // ----------------------------- DONNEES METIER -----------------------------
     let joueurs = [], membres = [], versements = [], entrees = [], depenses = [], activites = [], competitions = [], logoFederation = '', signatureNumerique = '';
     let currentSeason = 'Saison 2025', seasons = [], closedSeasons = [];
-    
+
     async function loadAllData() {
         currentSeason = loadSettings('currentSeason', 'Saison 2025');
         seasons = loadSettings('seasonsList', ['Saison 2025']);
@@ -198,7 +204,7 @@
         logoFederation = await loadDataIndexed(`${currentSeason}_logoFederation`, '');
         signatureNumerique = await loadDataIndexed(`${currentSeason}_signatureNumerique`, '');
     }
-    
+
     async function saveAllData() {
         await saveDataIndexed(`${currentSeason}_joueurs`, joueurs);
         await saveDataIndexed(`${currentSeason}_membres`, membres);
@@ -213,7 +219,7 @@
         saveSettings('currentSeason', currentSeason);
         saveSettings('closedSeasons', closedSeasons);
     }
-    
+
     function isSeasonClosed() { return closedSeasons.includes(currentSeason); }
     function genId() { return Date.now() + '-' + Math.random().toString(36).substr(2, 8); }
     function getBase64(file) {
@@ -236,8 +242,8 @@
         if (age < 21) return "junior";
         return "Espoir";
     }
-    
-    // ----------------------------- INTERFACE ONGLETS -----------------------------
+
+    // ----------------------------- ONGLETS -----------------------------
     const allModules = ["accueil", "joueurs", "membres", "versements", "tresorerie", "recap", "activites", "competitions", "cartes_membres", "saisons", "utilisateurs"];
     const moduleNames = {
         accueil: "🏠 Accueil", joueurs: "👥 Joueurs", membres: "👔 Membres", versements: "💰 Versements",
@@ -248,7 +254,7 @@
         accueil: "view", joueurs: "edit", membres: "edit", versements: "edit", tresorerie: "edit",
         recap: "view", activites: "edit", competitions: "edit", cartes_membres: "view", saisons: "edit", utilisateurs: "admin"
     };
-    
+
     function getVisibleModules() {
         return allModules.filter(mod => {
             const perm = modulePermissions[mod];
@@ -258,7 +264,7 @@
             return false;
         });
     }
-    
+
     async function buildApp() {
         await loadAllData();
         const tabsContainer = document.getElementById('tabsContainer');
@@ -294,7 +300,7 @@
         document.getElementById('currentUserSpan').innerText = currentUser?.username || '';
         document.getElementById('currentRoleSpan').innerText = currentUser?.role || '';
     }
-    
+
     function activateTab(tabId) {
         document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(div => div.classList.remove('active'));
@@ -304,7 +310,7 @@
         if (activeContent) activeContent.classList.add('active');
         refreshCurrentTab(tabId);
     }
-    
+
     async function refreshCurrentTab(tabId) {
         if (tabId === 'joueurs') await renderJoueursTable();
         else if (tabId === 'membres') await renderMembresTable();
@@ -317,30 +323,30 @@
         else if (tabId === 'saisons') renderSeasonsTable();
         else if (tabId === 'utilisateurs') renderUtilisateursTable();
     }
-    
+
     // ----------------------------- ACCUEIL -----------------------------
     async function buildAccueil() {
         const div = document.getElementById('tab-accueil');
         div.innerHTML = `
-            <h2>🏆 Système de Gestion des Académies de Handball – By Eniktech</h2>
+            <h2>🏆 Système d'Information de Gestion des Clubs et Académies de Handball – By Eniktech</h2>
             <p>Saison active : <strong>${currentSeason}</strong> ${isSeasonClosed() ? '(CLÔTURÉE - Lecture seule)' : ''}</p>
             <div class="dashboard-cards">
                 ${getVisibleModules().filter(m => m !== 'accueil' && m !== 'utilisateurs').map(mod => `<div class="card-module" data-nav="${mod}">${moduleNames[mod]}</div>`).join('')}
             </div>
-            <div class="footer">Système de Gestion des Académies de Handball – By Eniktech</div>
+            <div class="footer">SIGCAH - By Eniktech</div>
         `;
         document.querySelectorAll('.card-module').forEach(card => {
             card.addEventListener('click', () => activateTab(card.dataset.nav));
         });
     }
-    
-    // ----------------------------- JOUEURS -----------------------------
+
+    // ----------------------------- JOUEURS (avec édition réelle) -----------------------------
     async function buildJoueurs() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
         const div = document.getElementById('tab-joueurs');
         div.innerHTML = `
             <h2>📋 Gestion des joueurs</h2>
-            <div class="form-grid">
+            <div class="form-grid" id="formJoueur">
                 <div class="form-group"><label>Licence</label><input id="licenceNum"></div>
                 <div class="form-group"><label>Nom complet</label><input id="nomJoueur"></div>
                 <div class="form-group"><label>Date naissance</label><input type="date" id="dateNaissJoueur" onchange="document.getElementById('categorieAuto').value=calculerCategorie(this.value)"></div>
@@ -351,6 +357,7 @@
                 <div class="form-group"><label>Photo</label><input type="file" id="photoJoueur" accept="image/*"></div>
                 <div class="form-group"><label>Statut</label><select id="statutJoueur"><option>régulier</option><option>en stage</option><option>exclu</option><option>capitaine</option><option>vice-capitaine</option></select></div>
                 <div class="form-group"><button id="btnSaveJoueur" ${canEdit ? '' : 'disabled'}>Enregistrer</button></div>
+                <div class="form-group"><button id="btnCancelEditJoueur" class="btn-danger" style="display:none;">Annuler modification</button></div>
             </div>
             <div class="filtres"><input id="filtreNomJoueur" placeholder="Filtrer par nom"><button id="btnResetFiltresJoueurs">Reset</button><button id="btnExportJoueursExcel" class="btn-export">Exporter Excel</button></div>
             <div><table id="tableJoueurs"><thead><tr><th>Photo</th><th>Licence</th><th>Nom</th><th>Âge</th><th>Catégorie</th><th>Statut</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
@@ -359,8 +366,7 @@
             document.getElementById('btnSaveJoueur').addEventListener('click', async () => {
                 let photo = '';
                 if (document.getElementById('photoJoueur').files[0]) photo = await getBase64(document.getElementById('photoJoueur').files[0]);
-                let joueur = {
-                    id: genId(),
+                const joueurData = {
                     licence: document.getElementById('licenceNum').value,
                     nom: document.getElementById('nomJoueur').value,
                     dateNaissance: document.getElementById('dateNaissJoueur').value,
@@ -371,11 +377,27 @@
                     statut: document.getElementById('statutJoueur').value,
                     categorie: calculerCategorie(document.getElementById('dateNaissJoueur').value)
                 };
-                if (!joueur.licence || !joueur.nom) { alert("Licence et nom requis"); return; }
-                joueurs.push(joueur);
+                if (!joueurData.licence || !joueurData.nom) { alert("Licence et nom requis"); return; }
+                if (editionId) {
+                    const index = joueurs.findIndex(j => j.id === editionId);
+                    if (index !== -1) {
+                        joueurs[index] = { ...joueurs[index], ...joueurData };
+                        if (!photo) delete joueurs[index].photo;
+                    }
+                    editionId = null;
+                    document.getElementById('btnCancelEditJoueur').style.display = 'none';
+                } else {
+                    joueurs.push({ id: genId(), ...joueurData });
+                }
                 await saveAllData();
                 await renderJoueursTable();
+                clearJoueurForm();
                 updateMembreSelectForCard();
+            });
+            document.getElementById('btnCancelEditJoueur').addEventListener('click', () => {
+                editionId = null;
+                document.getElementById('btnCancelEditJoueur').style.display = 'none';
+                clearJoueurForm();
             });
         }
         document.getElementById('filtreNomJoueur').addEventListener('input', () => renderJoueursTable());
@@ -386,6 +408,38 @@
         });
         await renderJoueursTable();
     }
+
+    function clearJoueurForm() {
+        document.getElementById('licenceNum').value = '';
+        document.getElementById('nomJoueur').value = '';
+        document.getElementById('dateNaissJoueur').value = '';
+        document.getElementById('categorieAuto').value = '';
+        document.getElementById('lieuNaissJoueur').value = '';
+        document.getElementById('sexeJoueur').value = 'Masculin';
+        document.getElementById('nationaliteJoueur').value = 'Camerounaise';
+        document.getElementById('photoJoueur').value = '';
+        document.getElementById('statutJoueur').value = 'régulier';
+        document.getElementById('btnCancelEditJoueur').style.display = 'none';
+        editionId = null;
+    }
+
+    window.editJoueur = (id) => {
+        const j = joueurs.find(j => j.id === id);
+        if (!j) return;
+        editionId = id;
+        document.getElementById('licenceNum').value = j.licence;
+        document.getElementById('nomJoueur').value = j.nom;
+        document.getElementById('dateNaissJoueur').value = j.dateNaissance;
+        document.getElementById('categorieAuto').value = j.categorie;
+        document.getElementById('lieuNaissJoueur').value = j.lieuNaissance;
+        document.getElementById('sexeJoueur').value = j.sexe;
+        document.getElementById('nationaliteJoueur').value = j.nationalite;
+        document.getElementById('statutJoueur').value = j.statut;
+        document.getElementById('btnCancelEditJoueur').style.display = 'inline-block';
+    };
+
+    window.deleteJoueur = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; joueurs = joueurs.filter(j=>j.id!==id); versements = versements.filter(v=>!(v.type==='joueur' && v.payeurId===id)); await saveAllData(); renderJoueursTable(); updateMembreSelectForCard(); };
+
     async function renderJoueursTable() {
         const tbody = document.querySelector('#tableJoueurs tbody');
         if (!tbody) return;
@@ -402,19 +456,17 @@
             row.insertCell(4).innerText = j.categorie;
             row.insertCell(5).innerText = j.statut;
             const canEdit = hasPermission('edit') && !isSeasonClosed();
-            row.insertCell(6).innerHTML = canEdit ? `<button onclick="editJoueur('${j.id}')">✏️</button> <button class="btn-danger" onclick="deleteJoueur('${j.id}')">🗑️</button>` : '';
+            row.insertCell(6).innerHTML = canEdit ? `<button onclick="editJoueur('${j.id}')" class="btn-edit">✏️</button> <button class="btn-danger" onclick="deleteJoueur('${j.id}')">🗑️</button>` : '';
         }
     }
-    window.deleteJoueur = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; joueurs = joueurs.filter(j=>j.id!==id); versements = versements.filter(v=>!(v.type==='joueur' && v.payeurId===id)); await saveAllData(); renderJoueursTable(); updateMembreSelectForCard(); };
-    window.editJoueur = (id) => alert("Édition simplifiée : supprimer puis recréer");
-    
-    // ----------------------------- MEMBRES -----------------------------
+
+    // ----------------------------- MEMBRES (avec édition réelle) -----------------------------
     async function buildMembres() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
         const div = document.getElementById('tab-membres');
         div.innerHTML = `
             <h2>👔 Gestion des membres</h2>
-            <div class="form-grid">
+            <div class="form-grid" id="formMembre">
                 <div class="form-group"><label>Matricule</label><input id="matriculeMembre"></div>
                 <div class="form-group"><label>Nom complet</label><input id="nomMembre"></div>
                 <div class="form-group"><label>Date naissance</label><input type="date" id="dateNaissMembre"></div>
@@ -425,6 +477,7 @@
                 <div class="form-group"><label>État</label><select id="etatMembre"><option>actif</option><option>inactif</option><option>exclu</option></select></div>
                 <div class="form-group"><label>Rôle</label><select id="roleMembre">${rolesOptions()}</select></div>
                 <div class="form-group"><button id="btnSaveMembre" ${canEdit ? '' : 'disabled'}>Enregistrer</button></div>
+                <div class="form-group"><button id="btnCancelEditMembre" class="btn-danger" style="display:none;">Annuler modification</button></div>
             </div>
             <div class="filtres"><input id="filtreNomMembre" placeholder="Filtrer par nom"><button id="btnResetFiltresMembres">Reset</button><button id="btnExportMembresExcel" class="btn-export">Exporter Excel</button></div>
             <div><table id="tableMembres"><thead><tr><th>Photo</th><th>Matricule</th><th>Nom</th><th>Rôle</th><th>État</th><th>Âge</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
@@ -433,17 +486,38 @@
             document.getElementById('btnSaveMembre').addEventListener('click', async () => {
                 let photo = '';
                 if (document.getElementById('photoMembre').files[0]) photo = await getBase64(document.getElementById('photoMembre').files[0]);
-                let membre = {
-                    id: genId(), matricule: document.getElementById('matriculeMembre').value, nom: document.getElementById('nomMembre').value,
-                    dateNaissance: document.getElementById('dateNaissMembre').value, lieuNaissance: document.getElementById('lieuNaissMembre').value,
-                    sexe: document.getElementById('sexeMembre').value, nationalite: document.getElementById('nationaliteMembre').value,
-                    photo: photo, etat: document.getElementById('etatMembre').value, role: document.getElementById('roleMembre').value
+                const membreData = {
+                    matricule: document.getElementById('matriculeMembre').value,
+                    nom: document.getElementById('nomMembre').value,
+                    dateNaissance: document.getElementById('dateNaissMembre').value,
+                    lieuNaissance: document.getElementById('lieuNaissMembre').value,
+                    sexe: document.getElementById('sexeMembre').value,
+                    nationalite: document.getElementById('nationaliteMembre').value,
+                    photo: photo,
+                    etat: document.getElementById('etatMembre').value,
+                    role: document.getElementById('roleMembre').value
                 };
-                if (!membre.matricule || !membre.nom) { alert("Matricule et nom requis"); return; }
-                membres.push(membre);
+                if (!membreData.matricule || !membreData.nom) { alert("Matricule et nom requis"); return; }
+                if (editionId && editionId.startsWith('membre_')) {
+                    const index = membres.findIndex(m => m.id === editionId);
+                    if (index !== -1) {
+                        membres[index] = { ...membres[index], ...membreData };
+                        if (!photo) delete membres[index].photo;
+                    }
+                    editionId = null;
+                    document.getElementById('btnCancelEditMembre').style.display = 'none';
+                } else {
+                    membres.push({ id: 'membre_' + genId(), ...membreData });
+                }
                 await saveAllData();
                 await renderMembresTable();
+                clearMembreForm();
                 updateMembreSelectForCard();
+            });
+            document.getElementById('btnCancelEditMembre').addEventListener('click', () => {
+                editionId = null;
+                document.getElementById('btnCancelEditMembre').style.display = 'none';
+                clearMembreForm();
             });
         }
         document.getElementById('filtreNomMembre').addEventListener('input', () => renderMembresTable());
@@ -454,10 +528,38 @@
         });
         await renderMembresTable();
     }
-    function rolesOptions() {
-        const roles = ["PROMOTEUR/PCA","VPCA","SGCA","PRESIDENT(E)","V-PRESIDENT(E)","SG","SGA","DIR. FINANCE","DIR. SPORTIF","CONSEILLER(E)","DIR. TECHNIQUE","CAPITAINE D'EQUIPE","V-CAPITAINE D'EQUIPE","ENTRAINEUR","MEDECIN/KINE/INF","CENSEUR","EXPERT","MEMBRE D'HONNEUR","PARRAIN/MARRAINE","MEMBRE","CELCOM","SYMPATHISANT"];
-        return roles.map(r => `<option value="${r}">${r}</option>`).join('');
+
+    function clearMembreForm() {
+        document.getElementById('matriculeMembre').value = '';
+        document.getElementById('nomMembre').value = '';
+        document.getElementById('dateNaissMembre').value = '';
+        document.getElementById('lieuNaissMembre').value = '';
+        document.getElementById('sexeMembre').value = 'Masculin';
+        document.getElementById('nationaliteMembre').value = 'Camerounaise';
+        document.getElementById('photoMembre').value = '';
+        document.getElementById('etatMembre').value = 'actif';
+        document.getElementById('roleMembre').value = 'MEMBRE';
+        document.getElementById('btnCancelEditMembre').style.display = 'none';
+        editionId = null;
     }
+
+    window.editMembre = (id) => {
+        const m = membres.find(m => m.id === id);
+        if (!m) return;
+        editionId = id;
+        document.getElementById('matriculeMembre').value = m.matricule;
+        document.getElementById('nomMembre').value = m.nom;
+        document.getElementById('dateNaissMembre').value = m.dateNaissance;
+        document.getElementById('lieuNaissMembre').value = m.lieuNaissance;
+        document.getElementById('sexeMembre').value = m.sexe;
+        document.getElementById('nationaliteMembre').value = m.nationalite;
+        document.getElementById('etatMembre').value = m.etat;
+        document.getElementById('roleMembre').value = m.role;
+        document.getElementById('btnCancelEditMembre').style.display = 'inline-block';
+    };
+
+    window.deleteMembre = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; membres = membres.filter(m=>m.id!==id); versements = versements.filter(v=>!(v.type==='membre' && v.payeurId===id)); await saveAllData(); renderMembresTable(); updateMembreSelectForCard(); };
+
     async function renderMembresTable() {
         const tbody = document.querySelector('#tableMembres tbody');
         if (!tbody) return;
@@ -474,17 +576,56 @@
             let age = m.dateNaissance ? new Date().getFullYear() - new Date(m.dateNaissance).getFullYear() : '';
             row.insertCell(5).innerText = age;
             const canEdit = hasPermission('edit') && !isSeasonClosed();
-            row.insertCell(6).innerHTML = canEdit ? `<button onclick="editMembre('${m.id}')">✏️</button> <button class="btn-danger" onclick="deleteMembre('${m.id}')">🗑️</button>` : '';
+            row.insertCell(6).innerHTML = canEdit ? `<button onclick="editMembre('${m.id}')" class="btn-edit">✏️</button> <button class="btn-danger" onclick="deleteMembre('${m.id}')">🗑️</button>` : '';
         }
     }
-    window.deleteMembre = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; membres = membres.filter(m=>m.id!==id); versements = versements.filter(v=>!(v.type==='membre' && v.payeurId===id)); await saveAllData(); renderMembresTable(); updateMembreSelectForCard(); };
-    window.editMembre = (id) => alert("Édition simplifiée");
-    
-    // ----------------------------- VERSEMENTS -----------------------------
+
+    function rolesOptions() {
+        const roles = ["PROMOTEUR/PCA","VPCA","SGCA","PRESIDENT(E)","V-PRESIDENT(E)","SG","SGA","DIR. FINANCE","DIR. SPORTIF","CONSEILLER(E)","DIR. TECHNIQUE","CAPITAINE D'EQUIPE","V-CAPITAINE D'EQUIPE","ENTRAINEUR","MEDECIN/KINE/INF","CENSEUR","EXPERT","MEMBRE D'HONNEUR","PARRAIN/MARRAINE","MEMBRE","CELCOM","SYMPATHISANT"];
+        return roles.map(r => `<option value="${r}">${r}</option>`).join('');
+    }
+
+    // ----------------------------- VERSEMENTS (recherche dynamique) -----------------------------
+    let payeurSearchResults = [];
+
+    function filterPayeurs(query) {
+        const results = [];
+        for (let j of joueurs) {
+            if (j.nom.toLowerCase().includes(query.toLowerCase())) {
+                results.push({ id: j.id, nom: j.nom, type: 'joueur', identifiant: j.licence });
+            }
+        }
+        for (let m of membres) {
+            if (m.nom.toLowerCase().includes(query.toLowerCase())) {
+                results.push({ id: m.id, nom: m.nom, type: 'membre', identifiant: m.matricule });
+            }
+        }
+        return results;
+    }
+
+    function showPayeurResults(results) {
+        const container = document.getElementById('payeurResults');
+        container.innerHTML = '';
+        if (results.length === 0) { container.style.display = 'none'; return; }
+        container.style.display = 'block';
+        results.forEach(r => {
+            const div = document.createElement('div');
+            div.textContent = `${r.nom} (${r.type}) - ${r.identifiant}`;
+            div.onclick = () => {
+                document.getElementById('searchPayeur').value = r.nom;
+                document.getElementById('idPayeurAuto').value = r.identifiant;
+                document.getElementById('payeurTypeAuto').value = r.type;
+                container.style.display = 'none';
+            };
+            container.appendChild(div);
+        });
+    }
+
     function rubriquesPourType(type) {
         if (type === 'joueur') return ['inscription', 'frais de formation', 'achat de survêtement', 'achat de polo/t-shirt', 'quête', 'assurance', 'frais de licence'];
         return ['inscription', 'cotisation', 'don/leg', 'achat survêtement', 'achat maillot/polo', 'quête', 'assurance'];
     }
+
     async function buildVersements() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
         const div = document.getElementById('tab-versements');
@@ -492,9 +633,13 @@
             <h2>💰 Encaissements</h2>
             <div class="form-grid">
                 <div class="form-group"><label>Type</label><select id="typePayeur"><option value="joueur">Joueur</option><option value="membre">Membre</option></select></div>
-                <div class="form-group"><label>Rechercher (nom)</label><input id="searchPayeur" list="listePayeurs"></div>
-                <datalist id="listePayeurs"></datalist>
+                <div class="form-group search-input">
+                    <label>Rechercher (nom)</label>
+                    <input id="searchPayeur" placeholder="Tapez pour rechercher">
+                    <div id="payeurResults" class="search-results"></div>
+                </div>
                 <div class="form-group"><label>Identifiant (auto)</label><input id="idPayeurAuto" readonly></div>
+                <div class="form-group"><label>Type (auto)</label><input id="payeurTypeAuto" readonly></div>
                 <div class="form-group"><label>Rubrique</label><select id="rubriqueVers"></select></div>
                 <div class="form-group"><label>Montant (FCFA)</label><input type="number" id="montantVers" min="0" step="500"></div>
                 <div class="form-group"><button id="btnEnregistrerVersement" ${canEdit ? '' : 'disabled'}>💸 Enregistrer</button></div>
@@ -505,25 +650,40 @@
         `;
         if (canEdit) {
             document.getElementById('btnEnregistrerVersement').addEventListener('click', async () => {
-                let searchVal = document.getElementById('searchPayeur').value;
-                let payeur = trouverPayeur(searchVal);
-                if (!payeur) { alert("Payeur non trouvé"); return; }
-                let typeActuel = document.getElementById('typePayeur').value;
+                const searchVal = document.getElementById('searchPayeur').value;
+                const payeur = trouverPayeur(searchVal);
+                if (!payeur) { alert("Payeur non trouvé. Utilisez la recherche."); return; }
+                const typeActuel = document.getElementById('typePayeur').value;
                 if ((typeActuel === 'joueur' && payeur.type !== 'joueur') || (typeActuel === 'membre' && payeur.type !== 'membre')) { alert("Incohérence type"); return; }
-                let rubrique = document.getElementById('rubriqueVers').value;
-                let montant = parseFloat(document.getElementById('montantVers').value);
+                const rubrique = document.getElementById('rubriqueVers').value;
+                const montant = parseFloat(document.getElementById('montantVers').value);
                 if (isNaN(montant) || montant <= 0) { alert("Montant valide"); return; }
-                let newVers = { id: genId(), type: payeur.type, payeurId: payeur.id, rubrique, montant, date: new Date().toISOString() };
+                const newVers = { id: genId(), type: payeur.type, payeurId: payeur.id, rubrique, montant, date: new Date().toISOString() };
                 versements.push(newVers);
-                let entreeAuto = { id: genId(), date: new Date().toLocaleDateString('fr-CA'), intitule: `${payeur.type === 'joueur' ? 'Joueur' : 'Membre'} ${payeur.nom} - ${rubrique}`, montant, motif: `Versement ${rubrique}`, ordonnateur: payeur.nom, rubrique };
+                const entreeAuto = { id: genId(), date: new Date().toLocaleDateString('fr-CA'), intitule: `${payeur.type === 'joueur' ? 'Joueur' : 'Membre'} ${payeur.nom} - ${rubrique}`, montant, motif: `Versement ${rubrique}`, ordonnateur: payeur.nom, rubrique };
                 entrees.push(entreeAuto);
                 await saveAllData();
                 renderVersementsTable();
-                document.getElementById('searchPayeur').value = ''; document.getElementById('idPayeurAuto').value = ''; document.getElementById('montantVers').value = '';
+                // Mettre à jour le récapitulatif si visible
+                calculerRecap();
+                document.getElementById('searchPayeur').value = '';
+                document.getElementById('idPayeurAuto').value = '';
+                document.getElementById('payeurTypeAuto').value = '';
+                document.getElementById('montantVers').value = '';
             });
         }
         document.getElementById('typePayeur').addEventListener('change', () => updateRubriqueSelect());
-        document.getElementById('searchPayeur').addEventListener('input', (e) => { let p = trouverPayeur(e.target.value); if(p) document.getElementById('idPayeurAuto').value = p.identifiant; else document.getElementById('idPayeurAuto').value = ''; });
+        document.getElementById('searchPayeur').addEventListener('input', (e) => {
+            const query = e.target.value;
+            if (query.length < 2) { document.getElementById('payeurResults').style.display = 'none'; return; }
+            const results = filterPayeurs(query);
+            showPayeurResults(results);
+        });
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.search-input')) {
+                document.getElementById('payeurResults').style.display = 'none';
+            }
+        });
         document.getElementById('btnExportVersementsExcel').addEventListener('click', () => {
             const exportData = versements.map(v => {
                 let payeurNom = '', payeurIdf = '';
@@ -537,18 +697,21 @@
         updateRubriqueSelect();
         renderVersementsTable();
     }
+
     function updateRubriqueSelect() {
         const type = document.getElementById('typePayeur').value;
         const rubSelect = document.getElementById('rubriqueVers');
         if (rubSelect) rubSelect.innerHTML = rubriquesPourType(type).map(r => `<option value="${r}">${r}</option>`).join('');
     }
+
     function trouverPayeur(searchVal) {
-        let j = joueurs.find(j => searchVal.includes(j.nom) || searchVal.includes(j.licence));
+        let j = joueurs.find(j => searchVal.toLowerCase() === j.nom.toLowerCase());
         if (j) return { type: 'joueur', id: j.id, nom: j.nom, identifiant: j.licence };
-        let m = membres.find(m => searchVal.includes(m.nom) || searchVal.includes(m.matricule));
+        let m = membres.find(m => searchVal.toLowerCase() === m.nom.toLowerCase());
         if (m) return { type: 'membre', id: m.id, nom: m.nom, identifiant: m.matricule };
         return null;
     }
+
     function renderVersementsTable() {
         const tbody = document.querySelector('#tableVersements tbody');
         if (!tbody) return;
@@ -568,8 +731,22 @@
             row.insertCell(6).innerHTML = canEdit ? `<button class="btn-danger" onclick="deleteVersement('${v.id}')">🗑️</button>` : '';
         });
     }
-    window.deleteVersement = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; let v = versements.find(v=>v.id===id); if(v) entrees = entrees.filter(e=>!(e.intitule.includes(v.payeurId) && e.montant===v.montant)); versements = versements.filter(v=>v.id!==id); await saveAllData(); renderVersementsTable(); };
-    
+
+    // Suppression d'un versement : on supprime aussi l'entrée associée et on recalcule le récapitulatif
+    window.deleteVersement = async (id) => {
+        if (!hasPermission('edit') || isSeasonClosed()) return;
+        const v = versements.find(v => v.id === id);
+        if (v) {
+            // Supprimer l'entrée correspondante dans entrees (on cherche une entrée avec le même montant et qui contient l'identifiant du payeur)
+            entrees = entrees.filter(e => !(e.intitule.includes(v.payeurId) && e.montant === v.montant));
+        }
+        versements = versements.filter(v => v.id !== id);
+        await saveAllData();
+        renderVersementsTable();
+        // Mettre à jour le récapitulatif
+        calculerRecap();
+    };
+
     // ----------------------------- TRESORERIE -----------------------------
     async function buildTresorerie() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
@@ -580,7 +757,7 @@
             <h3>📤 Dépenses</h3>
             <div class="form-grid"><div class="form-group"><label>Date</label><input type="date" id="dateDepense"></div><div class="form-group"><label>Intitulé</label><input id="intituleDepense"></div><div class="form-group"><label>Montant</label><input type="number" id="montantDepense" min="0"></div><div class="form-group"><label>Rubrique</label><select id="rubriqueDepense"><option>inscription</option><option>frais de formation</option><option>achat de survêtement</option><option>achat de polo/t-shirt</option><option>quête</option><option>assurance</option><option>frais de licence</option><option>cotisation</option><option>don/leg</option></select></div><div class="form-group"><label>Motif</label><input id="motifDepense"></div><div class="form-group"><label>Ordonnateur</label><input id="ordDepense"></div><div class="form-group"><button id="btnAjouterDepense" ${canEdit ? '' : 'disabled'}>➖ Ajouter dépense</button></div></div>
             <div style="display:flex; gap:20px; flex-wrap:wrap;">
-                <div style="flex:1"><h3>Entrées</h3><button id="btnExportEntreesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableEntrees"><thead><tr><th>Date</th><th>Intitulé</th><th>Montant</th><th>Ordonnateur</th><th>Action</th></tr></thead><tbody></tbody><tr></div>
+                <div style="flex:1"><h3>Entrées</h3><button id="btnExportEntreesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableEntrees"><thead><tr><th>Date</th><th>Intitulé</th><th>Montant</th><th>Ordonnateur</th><th>Action</th></tr></thead><tbody></tbody></table></div>
                 <div style="flex:1"><h3>Dépenses</h3><button id="btnExportDepensesExcel" class="btn-export">📎 Exporter Excel</button><table id="tableDepenses"><thead><tr><th>Date</th><th>Intitulé</th><th>Rubrique</th><th>Montant</th><th>Action</th></tr></thead><tbody></tbody></table></div>
             </div>
         `;
@@ -588,12 +765,12 @@
             document.getElementById('btnAjouterEntree').addEventListener('click', async () => {
                 let e = { id: genId(), date: document.getElementById('dateEntree').value||new Date().toLocaleDateString('fr-CA'), intitule: document.getElementById('intituleEntree').value, montant: parseFloat(document.getElementById('montantEntree').value), motif: document.getElementById('motifEntree').value, ordonnateur: document.getElementById('ordEntree').value };
                 if (!e.intitule || isNaN(e.montant) || e.montant<=0) return alert("Champs invalides");
-                entrees.push(e); await saveAllData(); renderEntreesTable();
+                entrees.push(e); await saveAllData(); renderEntreesTable(); calculerRecap();
             });
             document.getElementById('btnAjouterDepense').addEventListener('click', async () => {
                 let d = { id: genId(), date: document.getElementById('dateDepense').value||new Date().toLocaleDateString('fr-CA'), intitule: document.getElementById('intituleDepense').value, montant: parseFloat(document.getElementById('montantDepense').value), rubrique: document.getElementById('rubriqueDepense').value, motif: document.getElementById('motifDepense').value, ordonnateur: document.getElementById('ordDepense').value };
                 if (!d.intitule || isNaN(d.montant) || d.montant<=0) return alert("Champs invalides");
-                depenses.push(d); await saveAllData(); renderDepensesTable();
+                depenses.push(d); await saveAllData(); renderDepensesTable(); calculerRecap();
             });
         }
         document.getElementById('btnExportEntreesExcel').addEventListener('click', () => {
@@ -606,12 +783,15 @@
         });
         renderEntreesTable(); renderDepensesTable();
     }
+
     function renderEntreesTable() { const tbody = document.querySelector('#tableEntrees tbody'); if(!tbody) return; tbody.innerHTML = ''; entrees.forEach(e => { let r = tbody.insertRow(); r.insertCell(0).innerText = e.date; r.insertCell(1).innerText = e.intitule; r.insertCell(2).innerText = e.montant.toLocaleString()+' F'; r.insertCell(3).innerText = e.ordonnateur; const canEdit = hasPermission('edit') && !isSeasonClosed(); r.insertCell(4).innerHTML = canEdit ? `<button class="btn-danger" onclick="deleteEntree('${e.id}')">🗑️</button>` : ''; }); }
+
     function renderDepensesTable() { const tbody = document.querySelector('#tableDepenses tbody'); if(!tbody) return; tbody.innerHTML = ''; depenses.forEach(d => { let r = tbody.insertRow(); r.insertCell(0).innerText = d.date; r.insertCell(1).innerText = d.intitule; r.insertCell(2).innerText = d.rubrique; r.insertCell(3).innerText = d.montant.toLocaleString()+' F'; const canEdit = hasPermission('edit') && !isSeasonClosed(); r.insertCell(4).innerHTML = canEdit ? `<button class="btn-danger" onclick="deleteDepense('${d.id}')">🗑️</button>` : ''; }); }
-    window.deleteEntree = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; entrees = entrees.filter(e=>e.id!==id); await saveAllData(); renderEntreesTable(); };
-    window.deleteDepense = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; depenses = depenses.filter(d=>d.id!==id); await saveAllData(); renderDepensesTable(); };
-    
-    // ----------------------------- RECAPITULATIF -----------------------------
+
+    window.deleteEntree = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; entrees = entrees.filter(e=>e.id!==id); await saveAllData(); renderEntreesTable(); calculerRecap(); };
+    window.deleteDepense = async (id) => { if(!hasPermission('edit') || isSeasonClosed()) return; depenses = depenses.filter(d=>d.id!==id); await saveAllData(); renderDepensesTable(); calculerRecap(); };
+
+    // ----------------------------- RECAPITULATIF (CORRECTION DOUBLE COMPTAGE) -----------------------------
     async function buildRecap() {
         const div = document.getElementById('tab-recap');
         div.innerHTML = `<h2>📊 Récapitulatif financier par rubrique</h2><button id="btnExportRecapExcel" class="btn-export">📎 Exporter Excel</button><table id="tableRecap"><thead><tr><th>Rubrique</th><th>Total encaissé</th><th>Total dépenses</th><th>Solde</th></tr></thead><tbody></tbody></table><div class="reca-card"><p><strong>💰 Balance globale :</strong> <span id="balanceGlobale">0</span> FCFA</p><p><strong>💵 Solde en caisse :</strong> <span id="soldeCaisse" class="solde">0</span> FCFA</p></div><div class="filtres"><button id="btnImprimerRecap" class="btn-impression">🖨️ Imprimer récapitulatif</button></div>`;
@@ -630,39 +810,50 @@
         });
         calculerRecap();
     }
+
     function calculerRecap() {
-        let toutesEntrees = [...entrees];
-        let versEntrees = versements.map(v => ({ rubrique: v.rubrique, montant: v.montant }));
-        let allEntrees = [...toutesEntrees, ...versEntrees];
+        // On utilise uniquement entrees (qui contient déjà les versements)
+        let allEntrees = [...entrees];
+        // On ne double pas les versements
         let rubriquesUniques = [...new Set([...versements.map(v=>v.rubrique), ...entrees.map(e=>e.rubrique).filter(r=>r)])];
         let recap = {};
         rubriquesUniques.forEach(r => { recap[r] = { enc: 0, dep: 0 }; });
-        allEntrees.forEach(e => { if (e.rubrique && recap[e.rubrique]) recap[e.rubrique].enc += e.montant; });
-        depenses.forEach(d => { if (recap[d.rubrique]) recap[d.rubrique].dep += d.montant; });
+        allEntrees.forEach(e => {
+            if (e.rubrique && recap[e.rubrique]) {
+                recap[e.rubrique].enc += e.montant;
+            }
+        });
+        depenses.forEach(d => {
+            if (recap[d.rubrique]) {
+                recap[d.rubrique].dep += d.montant;
+            }
+        });
         let tbody = document.querySelector('#tableRecap tbody');
         if (tbody) {
             tbody.innerHTML = '';
-            let totalEnt = allEntrees.reduce((s,e)=>s+e.montant,0);
-            let totalDep = depenses.reduce((s,d)=>s+d.montant,0);
-            document.getElementById('balanceGlobale').innerHTML = (totalEnt-totalDep).toLocaleString();
-            document.getElementById('soldeCaisse').innerHTML = (totalEnt-totalDep).toLocaleString()+' FCFA';
+            let totalEnt = allEntrees.reduce((s, e) => s + e.montant, 0);
+            let totalDep = depenses.reduce((s, d) => s + d.montant, 0);
+            let soldeCaisse = totalEnt - totalDep;
+            document.getElementById('balanceGlobale').innerHTML = soldeCaisse.toLocaleString();
+            document.getElementById('soldeCaisse').innerHTML = soldeCaisse.toLocaleString() + ' FCFA';
             for (let r of rubriquesUniques) {
                 let row = tbody.insertRow();
                 row.insertCell(0).innerText = r;
-                row.insertCell(1).innerText = recap[r].enc.toLocaleString()+' F';
-                row.insertCell(2).innerText = recap[r].dep.toLocaleString()+' F';
-                row.insertCell(3).innerHTML = `<strong>${(recap[r].enc-recap[r].dep).toLocaleString()} F</strong>`;
+                row.insertCell(1).innerText = recap[r].enc.toLocaleString() + ' F';
+                row.insertCell(2).innerText = recap[r].dep.toLocaleString() + ' F';
+                row.insertCell(3).innerHTML = `<strong>${(recap[r].enc - recap[r].dep).toLocaleString()} F</strong>`;
             }
         }
     }
+
     function imprimerRecap() {
         let printWin = window.open('', '_blank');
         let recapTable = document.getElementById('tableRecap').cloneNode(true);
         let balance = document.getElementById('balanceGlobale').innerText;
-        printWin.document.write(`<!DOCTYPE html><html><head><title>Récapitulatif financier</title><style>table,th,td{border:1px solid #aaa;border-collapse:collapse;padding:8px;}</style></head><body><h2>Récapitulatif – ${new Date().toLocaleString()}</h2>${recapTable.outerHTML}<p><strong>Balance globale : ${balance} FCFA</strong></p><div class="footer">Système de Gestion des Académies de Handball – By Eniktech | ${new Date().toLocaleString()}</div></body></html>`);
+        printWin.document.write(`<!DOCTYPE html><html><head><title>Récapitulatif financier</title><style>table,th,td{border:1px solid #aaa;border-collapse:collapse;padding:8px;}</style></head><body><h2>Récapitulatif – ${new Date().toLocaleString()}</h2>${recapTable.outerHTML}<p><strong>Balance globale : ${balance} FCFA</strong></p><div class="footer">SIGCAH - By Eniktech | ${new Date().toLocaleString()}</div></body></html>`);
         printWin.document.close(); printWin.print();
     }
-    
+
     // ----------------------------- ACTIVITÉS -----------------------------
     async function buildActivites() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
@@ -700,12 +891,14 @@
         });
         renderActivitesList();
     }
+
     function getAllParticipantsList() {
         return [
             ...joueurs.map(j => ({ id: j.id, nom: j.nom, type: 'joueur' })),
             ...membres.map(m => ({ id: m.id, nom: m.nom, type: 'membre' }))
         ];
     }
+
     function renderActivitesList() {
         const container = document.getElementById('activitesList');
         if (!container) return;
@@ -762,6 +955,7 @@
             });
         }
     }
+
     window.ajouterParticipantExistant = async (actId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let act = activites.find(a => a.id === actId);
@@ -783,6 +977,7 @@
         document.getElementById(`searchExist_${actId}`).value = '';
         document.getElementById(`montantExist_${actId}`).value = '';
     };
+
     window.ajouterNouveauParticipant = async (actId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let act = activites.find(a => a.id === actId);
@@ -798,11 +993,13 @@
         document.getElementById(`newNom_${actId}`).value = '';
         document.getElementById(`newMontant_${actId}`).value = '';
     };
+
     window.supprimerParticipantActivite = async (actId, idx) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let act = activites.find(a => a.id === actId);
         if (act) { act.participants.splice(idx, 1); await saveAllData(); renderActivitesList(); }
     };
+
     window.supprimerActivite = async (actId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         if (confirm("Supprimer définitivement cette activité ?")) {
@@ -811,7 +1008,7 @@
             renderActivitesList();
         }
     };
-    
+
     // ----------------------------- COMPÉTITIONS -----------------------------
     async function buildCompetitions() {
         const canEdit = hasPermission('edit') && !isSeasonClosed();
@@ -848,6 +1045,7 @@
         });
         renderCompetitionsList();
     }
+
     function renderCompetitionsList() {
         const container = document.getElementById('competitionsList');
         if (!container) return;
@@ -873,7 +1071,7 @@
                     <input id="newRoleComp_${comp.id}" placeholder="Rôle">
                     <button onclick="ajouterNouveauParticipantCompetition('${comp.id}')" ${hasPermission('edit') && !isSeasonClosed() ? '' : 'disabled'}>Ajouter nouveau</button>
                 </div>
-                <table style="margin-top:15px; width:100%"><thead><tr><th>Participant</th><th>Type</th><th>Rôle</th><th>Action</th></tr></thead><tbody id="compTbody_${comp.id}"></tbody></tr>
+                <table style="margin-top:15px; width:100%"><thead><tr><th>Participant</th><th>Type</th><th>Rôle</th><th>Action</th></tr></thead><tbody id="compTbody_${comp.id}"></tbody></table>
             `;
             container.appendChild(card);
             const datalist = document.getElementById(`listeExistComp_${comp.id}`);
@@ -892,6 +1090,7 @@
             }
         });
     }
+
     window.ajouterParticipantExistantCompetition = async (compId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let comp = competitions.find(c => c.id === compId);
@@ -912,6 +1111,7 @@
         document.getElementById(`searchExistComp_${compId}`).value = '';
         document.getElementById(`roleExistComp_${compId}`).value = '';
     };
+
     window.ajouterNouveauParticipantCompetition = async (compId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let comp = competitions.find(c => c.id === compId);
@@ -926,11 +1126,13 @@
         document.getElementById(`newNomComp_${compId}`).value = '';
         document.getElementById(`newRoleComp_${compId}`).value = '';
     };
+
     window.supprimerParticipantCompetition = async (compId, idx) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         let comp = competitions.find(c => c.id === compId);
         if (comp) { comp.participants.splice(idx, 1); await saveAllData(); renderCompetitionsList(); }
     };
+
     window.supprimerCompetition = async (compId) => {
         if(!hasPermission('edit') || isSeasonClosed()) return;
         if (confirm("Supprimer définitivement cette compétition ?")) {
@@ -939,9 +1141,10 @@
             renderCompetitionsList();
         }
     };
-    
+
     // ----------------------------- CARTES DE MEMBRE -----------------------------
     let allMembersForCards = [];
+
     function updateMembreSelectForCard() {
         allMembersForCards = [
             ...joueurs.map(j => ({ ...j, type: 'joueur', fonction: 'Joueur', id: j.id, nom: j.nom, dateNaissance: j.dateNaissance, lieuNaissance: j.lieuNaissance, sexe: j.sexe, nationalite: j.nationalite, photo: j.photo })),
@@ -953,7 +1156,7 @@
                 allMembersForCards.map(m => `<option value="${m.id}" data-type="${m.type}">${m.nom} (${m.fonction})</option>`).join('');
         }
     }
-    
+
     const cardThemes = {
         classique: { border: "#1e4a6e", bg: "#ffffff", pattern: "none" },
         or: { border: "#d4af37", bg: "#fff8e7", pattern: "none" },
@@ -961,7 +1164,7 @@
         vert: { border: "#2e7d32", bg: "#e8f5e9", pattern: "none" },
         rouge: { border: "#c62828", bg: "#ffebee", pattern: "none" }
     };
-    
+
     function genererCarteMembreHTML(membre, themeId, signatureTexte, dateGeneration) {
         const theme = cardThemes[themeId] || cardThemes.classique;
         const borderColor = theme.border;
@@ -995,7 +1198,7 @@
             </div>
         `;
     }
-    
+
     async function buildCartesMembres() {
         const div = document.getElementById('tab-cartes_membres');
         div.innerHTML = `
@@ -1010,7 +1213,7 @@
             <div id="carteMembrePreview" style="min-height: 200px; display: flex; flex-wrap: wrap; gap: 20px; justify-content: center;"></div>
         `;
         updateMembreSelectForCard();
-        
+
         document.getElementById('btnGenererCarteMembre').addEventListener('click', () => {
             const selectedId = document.getElementById('selectMembreCarte').value;
             if (!selectedId) { alert("Veuillez sélectionner un membre"); return; }
@@ -1028,7 +1231,7 @@
                 new QRCode(qrContainer, { text: qrData, width: 35, height: 35, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.L });
             }
         });
-        
+
         document.getElementById('btnGenererToutesCartesMembres').addEventListener('click', () => {
             if (allMembersForCards.length === 0) { alert("Aucun membre enregistré."); return; }
             const theme = document.getElementById('themeCarte').value;
@@ -1084,8 +1287,8 @@
             printWindow.print();
         });
     }
-    
-    // ----------------------------- SAISONS (CORRECTION DU BUG) -----------------------------
+
+    // ----------------------------- SAISONS -----------------------------
     async function buildSaisons() {
         const canEdit = hasPermission('edit');
         const div = document.getElementById('tab-saisons');
@@ -1107,8 +1310,8 @@
                     if (!newName) return alert("Veuillez entrer un nom de saison");
                     if (seasons.includes(newName)) return alert("Cette saison existe déjà");
                     seasons.push(newName);
-                    await saveAllData();   // sauvegarde la liste des saisons
-                    renderSeasonsTable();  // met à jour l'affichage
+                    await saveAllData();
+                    renderSeasonsTable();
                     document.getElementById('newSeasonName').value = '';
                     alert(`Saison "${newName}" créée avec succès. Pour l'utiliser, cliquez sur "Activer".`);
                 } catch (err) {
@@ -1128,7 +1331,7 @@
         }
         renderSeasonsTable();
     }
-    
+
     function renderSeasonsTable() {
         const tbody = document.querySelector('#seasonsTable tbody');
         if (!tbody) return;
@@ -1151,7 +1354,7 @@
             cell.appendChild(btn);
         });
     }
-    
+
     // ----------------------------- MODULE UTILISATEURS -----------------------------
     async function buildUtilisateurs() {
         const div = document.getElementById('tab-utilisateurs');
@@ -1180,6 +1383,7 @@
         });
         renderUtilisateursTable();
     }
+
     function renderUtilisateursTable() {
         const tbody = document.querySelector('#tableUtilisateurs tbody');
         if (!tbody) return;
@@ -1198,6 +1402,7 @@
             }
         });
     }
+
     window.resetUserPassword = (username) => {
         const newPwd = prompt(`Nouveau mot de passe pour ${username} :`);
         if (newPwd && newPwd.length > 0) {
@@ -1210,6 +1415,7 @@
             }
         }
     };
+
     window.deleteUser = (username) => {
         if (confirm(`Supprimer l'utilisateur ${username} ?`)) {
             users = users.filter(u => u.username !== username);
@@ -1217,111 +1423,8 @@
             renderUtilisateursTable();
         }
     };
-    
-    // ----------------------------- EXPORT / IMPORT -----------------------------
-    async function exportData() {
-        const data = { joueurs, membres, versements, entrees, depenses, activites, competitions, logoFederation, signatureNumerique };
-        const json = JSON.stringify(data, null, 2);
-        const blob = new Blob([json], {type: 'application/json'});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `sgab_data_${currentSeason}_${new Date().toISOString().slice(0,19)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        alert("Données métier exportées.");
-    }
-    async function importData(file) {
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            try {
-                const data = JSON.parse(e.target.result);
-                joueurs = data.joueurs || [];
-                membres = data.membres || [];
-                versements = data.versements || [];
-                entrees = data.entrees || [];
-                depenses = data.depenses || [];
-                activites = data.activites || [];
-                competitions = data.competitions || [];
-                logoFederation = data.logoFederation || '';
-                signatureNumerique = data.signatureNumerique || '';
-                await saveAllData();
-                alert("Données métier importées avec succès.");
-                location.reload();
-            } catch(err) { alert("Fichier invalide pour les données métier."); }
-        };
-        reader.readAsText(file);
-    }
-    function exportSettings() {
-        const settings = { users, seasons, currentSeason, closedSeasons };
-        const json = JSON.stringify(settings, null, 2);
-        const blob = new Blob([json], {type: 'application/json'});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `sgab_settings_${new Date().toISOString().slice(0,19)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        alert("Paramètres exportés.");
-    }
-    function importSettings(file) {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = JSON.parse(e.target.result);
-                if (data.users) users = data.users;
-                if (data.seasons) seasons = data.seasons;
-                if (data.currentSeason) currentSeason = data.currentSeason;
-                if (data.closedSeasons) closedSeasons = data.closedSeasons;
-                saveUsers();
-                localStorage.setItem('seasonsList', JSON.stringify(seasons));
-                localStorage.setItem('currentSeason', currentSeason);
-                localStorage.setItem('closedSeasons', JSON.stringify(closedSeasons));
-                alert("Paramètres importés avec succès. Rechargez la page.");
-                location.reload();
-            } catch(err) { alert("Fichier invalide pour les paramètres."); }
-        };
-        reader.readAsText(file);
-    }
-    async function backupFull() {
-        const allData = { joueurs, membres, versements, entrees, depenses, activites, competitions, logoFederation, signatureNumerique, seasons, currentSeason, closedSeasons, users };
-        const json = JSON.stringify(allData, null, 2);
-        const blob = new Blob([json], {type: 'application/json'});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `sgab_full_backup_${currentSeason}_${new Date().toISOString().slice(0,19)}.json`;
-        a.click();
-        URL.revokeObjectURL(url);
-        alert("Sauvegarde complète effectuée.");
-    }
-    async function restoreFull(file) {
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            try {
-                const data = JSON.parse(e.target.result);
-                joueurs = data.joueurs || [];
-                membres = data.membres || [];
-                versements = data.versements || [];
-                entrees = data.entrees || [];
-                depenses = data.depenses || [];
-                activites = data.activites || [];
-                competitions = data.competitions || [];
-                logoFederation = data.logoFederation || '';
-                signatureNumerique = data.signatureNumerique || '';
-                seasons = data.seasons || ['Saison 2025'];
-                currentSeason = data.currentSeason || 'Saison 2025';
-                closedSeasons = data.closedSeasons || [];
-                if (data.users) users = data.users;
-                await saveAllData();
-                saveUsers();
-                alert("Restauration complète réussie. Rechargez la page.");
-                location.reload();
-            } catch(err) { alert("Fichier invalide pour la restauration complète."); }
-        };
-        reader.readAsText(file);
-    }
-    
+
+    // ----------------------------- SAUVEGARDE / IMPORT / EXPORT -----------------------------
     document.getElementById('btnChangePassword')?.addEventListener('click', () => openChangePasswordModal());
     document.getElementById('btnExportData')?.addEventListener('click', () => exportData());
     document.getElementById('btnImportData')?.addEventListener('click', () => {
@@ -1348,7 +1451,7 @@
         input.click();
     });
     document.getElementById('btnLogout')?.addEventListener('click', () => logout());
-    
+
     function openChangePasswordModal() {
         const modal = document.createElement('div');
         modal.className = 'modal';
@@ -1378,7 +1481,115 @@
         });
         document.getElementById('modalCancelPwd').addEventListener('click', () => modal.remove());
     }
-    
+
+    async function exportData() {
+        const data = { joueurs, membres, versements, entrees, depenses, activites, competitions, logoFederation, signatureNumerique };
+        const json = JSON.stringify(data, null, 2);
+        const blob = new Blob([json], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sgab_data_${currentSeason}_${new Date().toISOString().slice(0,19)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        alert("Données métier exportées.");
+    }
+
+    async function importData(file) {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                joueurs = data.joueurs || [];
+                membres = data.membres || [];
+                versements = data.versements || [];
+                entrees = data.entrees || [];
+                depenses = data.depenses || [];
+                activites = data.activites || [];
+                competitions = data.competitions || [];
+                logoFederation = data.logoFederation || '';
+                signatureNumerique = data.signatureNumerique || '';
+                await saveAllData();
+                alert("Données métier importées avec succès.");
+                location.reload();
+            } catch(err) { alert("Fichier invalide pour les données métier."); }
+        };
+        reader.readAsText(file);
+    }
+
+    function exportSettings() {
+        const settings = { users, seasons, currentSeason, closedSeasons };
+        const json = JSON.stringify(settings, null, 2);
+        const blob = new Blob([json], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sgab_settings_${new Date().toISOString().slice(0,19)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        alert("Paramètres exportés.");
+    }
+
+    function importSettings(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                if (data.users) users = data.users;
+                if (data.seasons) seasons = data.seasons;
+                if (data.currentSeason) currentSeason = data.currentSeason;
+                if (data.closedSeasons) closedSeasons = data.closedSeasons;
+                saveUsers();
+                localStorage.setItem('seasonsList', JSON.stringify(seasons));
+                localStorage.setItem('currentSeason', currentSeason);
+                localStorage.setItem('closedSeasons', JSON.stringify(closedSeasons));
+                alert("Paramètres importés avec succès. Rechargez la page.");
+                location.reload();
+            } catch(err) { alert("Fichier invalide pour les paramètres."); }
+        };
+        reader.readAsText(file);
+    }
+
+    async function backupFull() {
+        const allData = { joueurs, membres, versements, entrees, depenses, activites, competitions, logoFederation, signatureNumerique, seasons, currentSeason, closedSeasons, users };
+        const json = JSON.stringify(allData, null, 2);
+        const blob = new Blob([json], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sgab_full_backup_${currentSeason}_${new Date().toISOString().slice(0,19)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        alert("Sauvegarde complète effectuée.");
+    }
+
+    async function restoreFull(file) {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                joueurs = data.joueurs || [];
+                membres = data.membres || [];
+                versements = data.versements || [];
+                entrees = data.entrees || [];
+                depenses = data.depenses || [];
+                activites = data.activites || [];
+                competitions = data.competitions || [];
+                logoFederation = data.logoFederation || '';
+                signatureNumerique = data.signatureNumerique || '';
+                seasons = data.seasons || ['Saison 2025'];
+                currentSeason = data.currentSeason || 'Saison 2025';
+                closedSeasons = data.closedSeasons || [];
+                if (data.users) users = data.users;
+                await saveAllData();
+                saveUsers();
+                alert("Restauration complète réussie. Rechargez la page.");
+                location.reload();
+            } catch(err) { alert("Fichier invalide pour la restauration complète."); }
+        };
+        reader.readAsText(file);
+    }
+
     // ----------------------------- INITIALISATION -----------------------------
     if (!currentUser) {
         document.getElementById('loginBtn').addEventListener('click', () => {
